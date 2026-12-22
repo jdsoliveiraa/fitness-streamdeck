@@ -51,6 +51,8 @@ export function renderWorkoutKey(
 	isActive: boolean,
 	isComplete: boolean,
 	pauseState: PauseState | null = null,
+	/** Another workout is running, so this key can't start one. */
+	isBlocked = false,
 ): string {
 	const barWidth = Math.round((percentComplete / 100) * 104);
 	const barColor = isComplete ? "#00cc66" : "#ff9900";
@@ -63,7 +65,7 @@ export function renderWorkoutKey(
 			<rect x="20" y="54" width="104" height="10" rx="5" fill="#333"/>
 			<rect x="20" y="54" width="${barWidth}" height="10" rx="5" fill="${barColor}"/>
 			<text x="72" y="84" text-anchor="middle" fill="#aaa" font-family="Arial" font-size="11">${escapeXml(progressLabel)}</text>
-			<text x="72" y="110" text-anchor="middle" fill="${pauseState ? PAUSE_COLOR : isActive ? '#00cc66' : '#666'}" font-family="Arial" font-size="10" font-weight="${pauseState ? 'bold' : 'normal'}">${pauseState ? pauseLabel(pauseState) : isActive ? 'TAP TO STOP' : 'TAP TO START'}</text>
+			<text x="72" y="110" text-anchor="middle" fill="${pauseState ? PAUSE_COLOR : isActive ? '#00cc66' : '#666'}" font-family="Arial" font-size="10" font-weight="${pauseState ? 'bold' : 'normal'}">${pauseState ? pauseLabel(pauseState) : isActive ? 'TAP TO STOP' : isBlocked ? '' : 'TAP TO START'}</text>
 		</svg>
 	`)}`;
 }

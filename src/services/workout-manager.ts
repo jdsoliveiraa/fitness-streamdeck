@@ -40,11 +40,14 @@ export class WorkoutManager extends EventEmitter {
 	}
 
 	loadPlans(globalSettings: FitDeckGlobalSettings): void {
-		this._plans = globalSettings.plans?.length ? globalSettings.plans : null;
+		// Plans saved while the settings panel's dropdown was empty were stored with a blank id
+		const plans = globalSettings.plans?.map((p) => (p.id ? p : { ...p, id: "custom-recovered" }));
+		this._plans = plans?.length ? plans : null;
 		this.emit("plans-changed", this.plans);
 	}
 
 	savePlan(plan: WorkoutPlan): WorkoutPlan[] {
+		if (!plan.id) plan.id = `custom-${Date.now()}`;
 		const list = [...this.plans];
 		const idx = list.findIndex((p) => p.id === plan.id);
 		plan.description = generateDescription(plan);
