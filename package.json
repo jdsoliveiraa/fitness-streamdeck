@@ -17,6 +17,7 @@
     "scripts": {
         "build": "rollup -c && npm run install-native",
         "install-native": "cd com.jdsoliveiraa.fitdeck.sdPlugin && npm install --production",
+        "test": "node --test test/*.test.mjs",
         "watch": "rollup -c -w --watch.onEnd=\"streamdeck restart com.jdsoliveiraa.fitdeck\"",
         "link": "streamdeck link com.jdsoliveiraa.fitdeck.sdPlugin",
         "dev": "npm run link && npm run watch"

@@ -1,6 +1,7 @@
 import { action, SingletonAction, type DialRotateEvent, type DialDownEvent, type DialUpEvent, type TouchTapEvent, type WillAppearEvent, type WillDisappearEvent } from "@elgato/streamdeck";
 import { treadmillService, pauseStateOf } from "../services/treadmill-service";
-import { tapControl, DialHold } from "../util/controls";
+import { tapControl, connectAndStart, DialHold } from "../util/controls";
+import { connectionLabel } from "../util/connection-label";
 import { renderStatusGrid, renderOfflineView } from "../util/dial-renderer";
 import type { StatusDialSettings, TreadmillStatus, ConnectionState } from "../types";
 
@@ -25,7 +26,7 @@ export class StatusDialAction extends SingletonAction<StatusDialSettings> {
 			treadmillService.on("connection-change", this.connectionHandler);
 			this.listening = true;
 		}
-		treadmillService.ensureConnected();
+		treadmillService.ensureHelper();
 
 		if (ev.action.isDial()) {
 			await ev.action.setFeedbackLayout(CANVAS_LAYOUT);
@@ -47,7 +48,11 @@ export class StatusDialAction extends SingletonAction<StatusDialSettings> {
 	}
 
 	override async onDialDown(ev: DialDownEvent<StatusDialSettings>): Promise<void> {
-		if (!treadmillService.isConnected) return;
+		if (!treadmillService.isConnected) {
+			// Doesn't arm the hold, so releasing the dial isn't a tap
+			await connectAndStart(ev.action);
+			return;
+		}
 		this.hold.down(ev.action);
 	}
 
@@ -55,18 +60,16 @@ export class StatusDialAction extends SingletonAction<StatusDialSettings> {
 		if (this.hold.up(ev.action.id)) await tapControl();
 	}
 
-	override async onTouchTap(_ev: TouchTapEvent<StatusDialSettings>): Promise<void> {
-		if (!treadmillService.isConnected) return;
-		await tapControl();
+	override async onTouchTap(ev: TouchTapEvent<StatusDialSettings>): Promise<void> {
+		if (treadmillService.isConnected) await tapControl();
+		else await connectAndStart(ev.action);
 	}
 
 	private redraw(): void {
 		const status = treadmillService.lastStatus;
 		let canvas: string;
-		if (treadmillService.connectionState !== "connected") {
-			canvas = renderOfflineView(treadmillService.connectionState === "scanning" ? "Scanning..." : "Offline");
-		} else if (!status) {
-			canvas = renderOfflineView("Waiting...");
+		if (!treadmillService.isConnected || !status) {
+			canvas = renderOfflineView(connectionLabel(treadmillService.connectionState));
 		} else {
 			canvas = renderStatusGrid({
 				speed: status.speed,

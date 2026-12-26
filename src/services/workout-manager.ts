@@ -34,6 +34,19 @@ export class WorkoutManager extends EventEmitter {
 	activeWorkout: WorkoutProgress | null = null;
 	private statusHandler: ((status: TreadmillStatus) => void) | null = null;
 	private _plans: WorkoutPlan[] | null = null;
+	private starting = false;
+
+	constructor() {
+		super();
+		treadmillService.isWorkoutActive = () => this.isActive;
+		// The treadmill was released or lost for good, so there is nothing left to track or stop
+		treadmillService.on("released", () => {
+			if (!this.activeWorkout || !this.isActive) return;
+			this.activeWorkout.isAborted = true;
+			this.cleanup();
+			this.emit("aborted", this.activeWorkout);
+		});
+	}
 
 	get plans(): WorkoutPlan[] {
 		return this._plans ?? DEFAULT_PLANS;
@@ -80,8 +93,17 @@ export class WorkoutManager extends EventEmitter {
 	}
 
 	async startWorkout(plan: WorkoutPlan): Promise<void> {
-		if (this.isActive) return;
+		if (this.isActive || this.starting) return;
+		// Two presses can wait for the same connection; only the first may start a workout
+		this.starting = true;
+		try {
+			await this.runStart(plan);
+		} finally {
+			this.starting = false;
+		}
+	}
 
+	private async runStart(plan: WorkoutPlan): Promise<void> {
 		let initial: TreadmillStatus;
 		try {
 			// Wait for a status to capture baseline
@@ -93,7 +115,7 @@ export class WorkoutManager extends EventEmitter {
 
 		const targetValue = plan.goalType === "time" ? Math.round(plan.goalValue * 60) : plan.goalValue;
 
-		this.activeWorkout = {
+		const workout: WorkoutProgress = this.activeWorkout = {
 			plan,
 			startedAt: Date.now(),
 			initialCalories: initial.calories ?? 0,
@@ -120,16 +142,19 @@ export class WorkoutManager extends EventEmitter {
 				await treadmillService.waitForStatus((s) => s.statusCode === 3);
 			} catch {
 				// Timeout waiting for RUNNING state — abort
-				this.activeWorkout.isAborted = true;
-				this.emit("aborted", this.activeWorkout);
+				if (workout.isAborted) return;
+				workout.isAborted = true;
+				this.emit("aborted", workout);
 				return;
 			}
 			await sleep(500);
+			if (workout.isAborted) return;
 		}
 
 		// Set speed — goal-only plans let the user control speed manually
 		if (!plan.goalOnly) {
 			await sleep(500);
+			if (workout.isAborted) return;
 			if (plan.incline > 0) {
 				await treadmillService.setSpeedAndIncline(plan.speed, plan.incline);
 			} else {

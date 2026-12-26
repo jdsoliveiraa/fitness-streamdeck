@@ -1,5 +1,6 @@
 import { action, SingletonAction, type KeyDownEvent, type WillAppearEvent, type WillDisappearEvent } from "@elgato/streamdeck";
 import { treadmillService } from "../services/treadmill-service";
+import { connectForPress } from "../util/controls";
 import { renderStatusKey } from "../util/svg-renderer";
 import type { StatusDisplaySettings, TreadmillStatus, ConnectionState } from "../types";
 
@@ -30,7 +31,7 @@ export class StatusDisplayAction extends SingletonAction<StatusDisplaySettings> 
 			treadmillService.on("connection-change", this.connectionHandler);
 			this.listening = true;
 		}
-		treadmillService.ensureConnected();
+		treadmillService.ensureHelper();
 		this.updateAllKeys();
 	}
 
@@ -42,7 +43,11 @@ export class StatusDisplayAction extends SingletonAction<StatusDisplaySettings> 
 		}
 	}
 
-	override async onKeyDown(_ev: KeyDownEvent<StatusDisplaySettings>): Promise<void> {
-		// Could cycle display modes in the future
+	override async onKeyDown(ev: KeyDownEvent<StatusDisplaySettings>): Promise<void> {
+		if (!treadmillService.isConnected) {
+			await connectForPress(ev.action);
+		} else if (!treadmillService.releaseIfIdle()) {
+			treadmillService.touch();
+		}
 	}
 }

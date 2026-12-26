@@ -1,7 +1,8 @@
 import { action, SingletonAction, type KeyDownEvent, type KeyUpEvent, type WillAppearEvent, type WillDisappearEvent } from "@elgato/streamdeck";
 import { treadmillService } from "../services/treadmill-service";
-import { tapControl, KeyHold } from "../util/controls";
-import type { StartStopSettings, TreadmillStatus, ConnectionState } from "../types";
+import { tapControl, connectAndStart, KeyHold } from "../util/controls";
+import { connectionLabel } from "../util/connection-label";
+import type { StartStopSettings, TreadmillStatus } from "../types";
 
 // Manifest states: 0 = idle (play), 1 = running (pause), 2 = paused (amber play)
 function keyState(status: TreadmillStatus | null): { state: 0 | 1 | 2; title: string } {
@@ -23,22 +24,21 @@ export class StartStopAction extends SingletonAction<StartStopSettings> {
 	};
 
 	private refresh(id: string): void {
-		if (this.hold.isOverlaid(id) || !treadmillService.isConnected) return;
+		if (this.hold.isOverlaid(id)) return;
 		const action = [...this.actions].find((a) => a.id === id);
 		if (!action?.isKey()) return;
+		if (!treadmillService.isConnected) {
+			if (treadmillService.connectionState === "disconnected") action.setState(0);
+			action.setTitle(connectionLabel(treadmillService.connectionState));
+			return;
+		}
 		const { state, title } = keyState(treadmillService.lastStatus);
 		action.setState(state);
 		action.setTitle(title);
 	}
 
-	private connectionHandler = (state: ConnectionState) => {
-		for (const action of this.actions) {
-			if (action.isKey() && !this.hold.isOverlaid(action.id)) {
-				if (state !== "connected") {
-					action.setTitle(state === "scanning" ? "Scanning..." : "Offline");
-				}
-			}
-		}
+	private connectionHandler = () => {
+		for (const action of this.actions) this.refresh(action.id);
 	};
 
 	override async onWillAppear(ev: WillAppearEvent<StartStopSettings>): Promise<void> {
@@ -47,15 +47,8 @@ export class StartStopAction extends SingletonAction<StartStopSettings> {
 			treadmillService.on("connection-change", this.connectionHandler);
 			this.listening = true;
 		}
-		treadmillService.ensureConnected();
-
-		if (ev.action.isKey()) {
-			if (!treadmillService.isConnected) {
-				ev.action.setTitle("Offline");
-			} else {
-				this.refresh(ev.action.id);
-			}
-		}
+		treadmillService.ensureHelper();
+		this.refresh(ev.action.id);
 	}
 
 	override async onWillDisappear(ev: WillDisappearEvent<StartStopSettings>): Promise<void> {
@@ -69,7 +62,8 @@ export class StartStopAction extends SingletonAction<StartStopSettings> {
 
 	override async onKeyDown(ev: KeyDownEvent<StartStopSettings>): Promise<void> {
 		if (!treadmillService.isConnected) {
-			if (ev.action.isKey()) ev.action.showAlert();
+			// Doesn't arm the hold, so releasing the key isn't a tap
+			await connectAndStart(ev.action);
 			return;
 		}
 		if (ev.action.isKey()) this.hold.down(ev.action);

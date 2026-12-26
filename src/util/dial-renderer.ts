@@ -132,7 +132,7 @@ export function renderSpeedFocus(d: SpeedFocusData): string {
 	);
 }
 
-// ── Speed Dial: Offline/Scanning View ───────────────────────────────────
+// ── Speed Dial: Offline/Connecting View ───────────────────────────────────
 
 export function renderOfflineView(label: string): string {
 	return svg(

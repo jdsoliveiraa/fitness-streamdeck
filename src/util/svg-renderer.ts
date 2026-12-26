@@ -1,4 +1,5 @@
 import type { TreadmillStatus, ConnectionState, PauseState } from "../types";
+import { connectionLabel } from "./connection-label";
 import { pauseLabel, PAUSE_COLOR, STOP_COLOR } from "./pause-label";
 
 function formatTime(seconds: number): string {
@@ -13,7 +14,7 @@ function escapeXml(str: string): string {
 
 export function renderStatusKey(status: TreadmillStatus | null, connectionState: ConnectionState): string {
 	if (connectionState !== "connected" || !status) {
-		const label = connectionState === "scanning" ? "Scanning..." : connectionState === "connecting" ? "Connecting..." : "Offline";
+		const label = connectionLabel(connectionState);
 		return `data:image/svg+xml,${encodeURIComponent(`
 			<svg xmlns="http://www.w3.org/2000/svg" width="144" height="144">
 				<rect width="144" height="144" fill="#1a1a2e" rx="12"/>
