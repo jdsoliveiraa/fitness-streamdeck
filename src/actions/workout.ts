@@ -1,6 +1,7 @@
 import streamDeck, { action, SingletonAction, type KeyDownEvent, type WillAppearEvent, type WillDisappearEvent, type DidReceiveSettingsEvent, type SendToPluginEvent, type PropertyInspectorDidAppearEvent } from "@elgato/streamdeck";
 import { treadmillService } from "../services/treadmill-service";
 import { workoutManager } from "../services/workout-manager";
+import { connectForPress } from "../util/controls";
 import { renderWorkoutKey } from "../util/svg-renderer";
 import type { WorkoutKeySettings, WorkoutPlan, WorkoutProgress, FitDeckGlobalSettings } from "../types";
 import type { JsonValue } from "@elgato/utils";
@@ -35,6 +36,9 @@ export class WorkoutAction extends SingletonAction<WorkoutKeySettings> {
 	/** Last image per visible key, to skip redundant updates. */
 	private images = new Map<string, string>();
 
+	/** Keys waiting for the treadmill to connect. */
+	private connecting = new Set<string>();
+
 	private renderHandler = () => this.renderAll();
 
 	private completeHandler = (w: WorkoutProgress) => {
@@ -56,7 +60,7 @@ export class WorkoutAction extends SingletonAction<WorkoutKeySettings> {
 			workoutManager.on("plans-changed", this.plansChangedHandler);
 			this.listening = true;
 		}
-		treadmillService.ensureConnected();
+		treadmillService.ensureHelper();
 
 		this.selectedPlanIds.set(ev.action.id, ev.payload.settings.selectedPlanId);
 		this.images.delete(ev.action.id);
@@ -86,16 +90,30 @@ export class WorkoutAction extends SingletonAction<WorkoutKeySettings> {
 
 		if (workoutManager.isActive) {
 			// Only the key that shows the running workout may stop it
-			if (plan?.id === workoutManager.progress?.plan.id) await workoutManager.abortWorkout();
+			if (plan?.id !== workoutManager.progress?.plan.id) return;
+			// Reconnecting after a drop: a stop can't reach the belt, so don't pretend it did
+			if (treadmillService.isConnected) await workoutManager.abortWorkout();
+			else if (ev.action.isKey()) ev.action.showAlert();
 			return;
 		}
 
-		if (!treadmillService.isConnected) {
-			if (ev.action.isKey()) ev.action.showAlert();
-			return;
-		}
+		if (!treadmillService.isConnected && !(await this.connect(ev.action))) return;
 
 		if (plan) await workoutManager.startWorkout(plan);
+	}
+
+	private async connect(action: KeyDownEvent<WorkoutKeySettings>["action"]): Promise<boolean> {
+		// A second press cancels; the first one's call cleans up
+		if (this.connecting.has(action.id)) return connectForPress(action);
+		this.connecting.add(action.id);
+		try {
+			const connected = connectForPress(action);
+			this.renderKey(action);
+			return await connected;
+		} finally {
+			this.connecting.delete(action.id);
+			this.renderKey(action);
+		}
 	}
 
 	override async onPropertyInspectorDidAppear(_ev: PropertyInspectorDidAppearEvent<WorkoutKeySettings>): Promise<void> {
@@ -149,7 +167,7 @@ export class WorkoutAction extends SingletonAction<WorkoutKeySettings> {
 		const w = completed ?? active;
 		const svg = w && w.plan.id === plan.id
 			? renderWorkoutKey(w.plan.name, w.percentComplete, formatProgressLabel(w), !completed, !!completed, w.pauseState)
-			: renderWorkoutKey(plan.name, 0, plan.description, false, false, null, active !== null);
+			: renderWorkoutKey(plan.name, 0, this.connecting.has(action.id) ? "Connecting..." : plan.description, false, false, null, active !== null);
 
 		if (this.images.get(action.id) === svg) return;
 		this.images.set(action.id, svg);

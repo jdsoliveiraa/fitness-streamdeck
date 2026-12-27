@@ -2,7 +2,7 @@
  * Shared tap / hold behaviour for the Start/Stop key and the dials:
  * tap = start / pause / resume, hold = stop (fires while still held).
  */
-import { treadmillService } from "../services/treadmill-service";
+import { treadmillService, AcquireError } from "../services/treadmill-service";
 import { workoutManager } from "../services/workout-manager";
 import { renderHoldToStop, renderStopping } from "./dial-renderer";
 import { renderHoldKey } from "./svg-renderer";
@@ -13,8 +13,29 @@ const HOLD_VISUAL_DELAY_MS = 250;
 const HOLD_FRAME_MS = 80;
 const STOPPING_CONFIRM_MS = 1200;
 
+/**
+ * A press while the treadmill is not connected: connect, or cancel if this key or dial
+ * is already waiting. Returns true once connected. A timeout shows an alert on keys.
+ */
+export async function connectForPress(action: { id: string; showAlert?: () => Promise<void>; isKey(): boolean }): Promise<boolean> {
+	if (treadmillService.cancelAcquire(action.id)) return false;
+	try {
+		await treadmillService.acquire(action.id);
+		return true;
+	} catch (err) {
+		if (err instanceof AcquireError && err.reason === "timeout" && action.isKey()) action.showAlert?.();
+		return false;
+	}
+}
+
+/** The press that connects also starts a stopped belt (or resumes a pause), but never pauses or stops a running one. */
+export async function connectAndStart(action: Parameters<typeof connectForPress>[0]): Promise<void> {
+	if (await connectForPress(action) && treadmillService.isBeltStopped) await treadmillService.start();
+}
+
 /** Tap: start from idle, pause while running, resume while paused. Ignored while STARTING. */
 export async function tapControl(): Promise<void> {
+	if (!treadmillService.isConnected) return; // dropped between press and release
 	switch (treadmillService.lastStatus?.statusCode) {
 		case 3:
 			await treadmillService.pause();

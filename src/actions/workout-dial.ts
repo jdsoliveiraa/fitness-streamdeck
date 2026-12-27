@@ -1,9 +1,9 @@
 import { action, SingletonAction, type DialRotateEvent, type DialDownEvent, type DialUpEvent, type TouchTapEvent, type WillAppearEvent, type WillDisappearEvent } from "@elgato/streamdeck";
 import { treadmillService } from "../services/treadmill-service";
 import { workoutManager } from "../services/workout-manager";
-import { tapControl, DialHold } from "../util/controls";
-import { renderWorkoutBrowser, renderWorkoutProgress, renderGoalSelector, renderGoalPicker, renderWorkoutSummary, type WorkoutSummaryData } from "../util/dial-renderer";
-import type { WorkoutDialSettings, WorkoutProgress, GoalType } from "../types";
+import { tapControl, connectForPress, DialHold } from "../util/controls";
+import { renderWorkoutBrowser, renderWorkoutProgress, renderGoalSelector, renderGoalPicker, renderWorkoutSummary, renderOfflineView, type WorkoutSummaryData } from "../util/dial-renderer";
+import type { WorkoutDialSettings, WorkoutPlan, WorkoutProgress, GoalType } from "../types";
 
 const CANVAS_LAYOUT = "layouts/canvas-layout.json";
 const GOAL_PICKER_TIMEOUT_MS = 15000;
@@ -48,6 +48,8 @@ export class WorkoutDialAction extends SingletonAction<WorkoutDialSettings> {
 	private listening = false;
 	private browseIndex = 0;
 	private mode: DialMode = "browse";
+	/** Waiting for the treadmill to connect before starting the chosen workout. */
+	private connecting = false;
 	private hold = new DialHold(() => this.redraw());
 
 	// Goal picker state
@@ -97,7 +99,7 @@ export class WorkoutDialAction extends SingletonAction<WorkoutDialSettings> {
 			workoutManager.on("plans-changed", this.plansChangedHandler);
 			this.listening = true;
 		}
-		treadmillService.ensureConnected();
+		treadmillService.ensureHelper();
 
 		if (ev.action.isDial()) {
 			await ev.action.setFeedbackLayout(CANVAS_LAYOUT);
@@ -138,6 +140,7 @@ export class WorkoutDialAction extends SingletonAction<WorkoutDialSettings> {
 	}
 
 	override async onDialRotate(ev: DialRotateEvent<WorkoutDialSettings>): Promise<void> {
+		if (this.connecting) return; // the choice is made; a press cancels it
 		switch (this.mode) {
 			case "browse": {
 				const total = this.browseListLength();
@@ -163,31 +166,48 @@ export class WorkoutDialAction extends SingletonAction<WorkoutDialSettings> {
 			if (treadmillService.isConnected) this.hold.down(ev.action);
 			return;
 		}
-		await this.handlePress();
+		await this.handlePress(ev.action);
 	}
 
 	override async onDialUp(ev: DialUpEvent<WorkoutDialSettings>): Promise<void> {
 		if (this.hold.up(ev.action.id) && this.mode === "active") await tapControl();
 	}
 
-	override async onTouchTap(_ev: TouchTapEvent<WorkoutDialSettings>): Promise<void> {
+	override async onTouchTap(ev: TouchTapEvent<WorkoutDialSettings>): Promise<void> {
 		if (this.mode === "active") {
 			if (treadmillService.isConnected) await tapControl();
 			return;
 		}
-		await this.handlePress();
+		await this.handlePress(ev.action);
 	}
 
-	private async handlePress(): Promise<void> {
+	/** Connect if needed, then start. Pressing again while connecting cancels. */
+	private async connectAndStartWorkout(action: DialDownEvent<WorkoutDialSettings>["action"], plan: WorkoutPlan): Promise<void> {
+		if (!treadmillService.isConnected) {
+			this.connecting = true;
+			this.redraw();
+			const connected = await connectForPress(action);
+			this.connecting = false;
+			this.redraw();
+			if (!connected) return;
+		}
+		await workoutManager.startWorkout(plan);
+	}
+
+	private async handlePress(action: DialDownEvent<WorkoutDialSettings>["action"]): Promise<void> {
+		if (this.connecting) {
+			treadmillService.cancelAcquire(action.id);
+			return;
+		}
+		treadmillService.touch();
 		switch (this.mode) {
 			case "browse": {
 				const item = this.currentBrowseItem();
 				if (item.kind === "plan") {
 					// Start a regular workout
-					if (!treadmillService.isConnected) return;
 					const plans = workoutManager.plans;
 					const plan = plans[item.index] ?? plans[0];
-					if (plan) await workoutManager.startWorkout(plan);
+					if (plan) await this.connectAndStartWorkout(action, plan);
 				} else {
 					// Enter goal picker
 					this.pickerGoalType = item.goalType;
@@ -202,11 +222,6 @@ export class WorkoutDialAction extends SingletonAction<WorkoutDialSettings> {
 			case "goal-picker": {
 				// Confirm goal and start
 				this.clearPickerTimer();
-				if (!treadmillService.isConnected) {
-					this.mode = "browse";
-					this.showBrowse();
-					return;
-				}
 				const goalPlan = {
 					id: `goal-${Date.now()}`,
 					name: this.goalPlanName(),
@@ -217,8 +232,8 @@ export class WorkoutDialAction extends SingletonAction<WorkoutDialSettings> {
 					description: "",
 					goalOnly: true,
 				};
-				this.mode = "active";
-				await workoutManager.startWorkout(goalPlan);
+				this.mode = "browse"; // "active" follows from the workout's first progress event
+				await this.connectAndStartWorkout(action, goalPlan);
 				break;
 			}
 			case "complete": {
@@ -247,6 +262,10 @@ export class WorkoutDialAction extends SingletonAction<WorkoutDialSettings> {
 	}
 
 	private showBrowse(): void {
+		if (this.connecting) {
+			this.setCanvas(renderOfflineView("Connecting..."));
+			return;
+		}
 		const item = this.currentBrowseItem();
 		if (item.kind === "plan") {
 			const plans = workoutManager.plans;

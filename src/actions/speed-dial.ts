@@ -1,6 +1,7 @@
 import { action, SingletonAction, type DialRotateEvent, type DialDownEvent, type DialUpEvent, type TouchTapEvent, type WillAppearEvent, type WillDisappearEvent } from "@elgato/streamdeck";
 import { treadmillService, pauseStateOf } from "../services/treadmill-service";
-import { tapControl, DialHold } from "../util/controls";
+import { tapControl, connectAndStart, DialHold } from "../util/controls";
+import { connectionLabel } from "../util/connection-label";
 import { renderStatsView, renderSpeedFocus, renderOfflineView } from "../util/dial-renderer";
 import type { SpeedDialSettings, TreadmillStatus, ConnectionState } from "../types";
 
@@ -48,8 +49,7 @@ export class SpeedDialAction extends SingletonAction<SpeedDialSettings> {
 		if (state !== "connected") {
 			this.clearSpeedFocusTimer();
 			this.showingSpeedFocus = false;
-			const label = state === "scanning" ? "Scanning..." : "Offline";
-			this.setCanvas(renderOfflineView(label));
+			this.setCanvas(renderOfflineView(connectionLabel(state)));
 		}
 	};
 
@@ -59,17 +59,13 @@ export class SpeedDialAction extends SingletonAction<SpeedDialSettings> {
 			treadmillService.on("connection-change", this.connectionHandler);
 			this.listening = true;
 		}
-		treadmillService.ensureConnected();
+		treadmillService.ensureHelper();
 
 		if (ev.action.isDial()) {
 			await ev.action.setFeedbackLayout(CANVAS_LAYOUT);
 
-			if (treadmillService.lastStatus) {
-				this.lastKnownSpeed = treadmillService.lastStatus.speed;
-				this.setCanvas(statsView(treadmillService.lastStatus));
-			} else {
-				this.setCanvas(renderOfflineView("Waiting..."));
-			}
+			if (treadmillService.lastStatus) this.lastKnownSpeed = treadmillService.lastStatus.speed;
+			this.redraw();
 		}
 	}
 
@@ -96,7 +92,11 @@ export class SpeedDialAction extends SingletonAction<SpeedDialSettings> {
 	}
 
 	override async onDialDown(ev: DialDownEvent<SpeedDialSettings>): Promise<void> {
-		if (!treadmillService.isConnected) return;
+		if (!treadmillService.isConnected) {
+			// Doesn't arm the hold, so releasing the dial isn't a tap
+			await connectAndStart(ev.action);
+			return;
+		}
 		this.hold.down(ev.action);
 	}
 
@@ -104,9 +104,9 @@ export class SpeedDialAction extends SingletonAction<SpeedDialSettings> {
 		if (this.hold.up(ev.action.id)) await tapControl();
 	}
 
-	override async onTouchTap(_ev: TouchTapEvent<SpeedDialSettings>): Promise<void> {
-		if (!treadmillService.isConnected) return;
-		await tapControl();
+	override async onTouchTap(ev: TouchTapEvent<SpeedDialSettings>): Promise<void> {
+		if (treadmillService.isConnected) await tapControl();
+		else await connectAndStart(ev.action);
 	}
 
 	private showSpeedFocus(status: TreadmillStatus): void {
@@ -130,7 +130,7 @@ export class SpeedDialAction extends SingletonAction<SpeedDialSettings> {
 
 	private redraw(): void {
 		if (!treadmillService.isConnected) {
-			this.setCanvas(renderOfflineView(treadmillService.connectionState === "scanning" ? "Scanning..." : "Offline"));
+			this.setCanvas(renderOfflineView(connectionLabel(treadmillService.connectionState)));
 		} else if (treadmillService.lastStatus) {
 			this.setCanvas(statsView(treadmillService.lastStatus));
 		}
