@@ -22,7 +22,12 @@ test("a running belt is kept, and the 60 s count from when it stops", async () =
 	service.lastUsedAt -= 3_600_000;
 	await sleep(1500);
 	assert.ok(service.isConnected);
-	await helper.run("treadmill.code = 0");
+	await helper.run("treadmill.code = 4"); // slowing down
+	await until(() => service.lastStatus.statusCode === 4, "slowing down");
+	service.lastUsedAt -= 3_600_000;
+	await sleep(1500);
+	assert.ok(service.isConnected);
+	await helper.run("treadmill.code = 0; treadmill.speed = 0");
 	await until(() => service.isBeltStopped, "stopped");
 	await sleep(1500);
 	assert.ok(service.isConnected);

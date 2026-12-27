@@ -383,7 +383,7 @@ export class TreadmillService extends EventEmitter {
 		this.setReady(false);
 		if (this.attempt) {
 			this.sendConnect(); // lost before its first status
-		} else if (this.paused || this.isStarting || (this.rawStatus && !isBeltStopped(this.rawStatus.statusCode))) {
+		} else if (this.paused || this.isStarting || (this.rawStatus && !isBeltStopped(this.rawStatus))) {
 			streamDeck.logger.warn("[FitDeck] Connection lost during a session — reconnecting");
 			this.beginAttempt(RECOVER_TIMEOUT_MS, true);
 		} else {
@@ -419,6 +419,7 @@ export class TreadmillService extends EventEmitter {
 		if (!this.rawStatus) return "keep";
 		return decideRelease({
 			statusCode: this.rawStatus.statusCode,
+			speed: this.rawStatus.speed,
 			paused: this.paused,
 			starting: this.isStarting,
 			workoutActive: this.isWorkoutActive(),
@@ -479,7 +480,7 @@ export class TreadmillService extends EventEmitter {
 		}
 
 		if (code !== 2) this.resuming = false;
-		if (!isBeltStopped(code)) {
+		if (!isBeltStopped(raw)) {
 			this.startRequestedAt = 0;
 			this.touch();
 		}
@@ -574,7 +575,7 @@ export class TreadmillService extends EventEmitter {
 
 	/** The belt is not moving, whether idle or fully paused. */
 	get isBeltStopped(): boolean {
-		return this.rawStatus !== null && isBeltStopped(this.rawStatus.statusCode);
+		return this.rawStatus !== null && isBeltStopped(this.rawStatus);
 	}
 
 	private get isStarting(): boolean {
