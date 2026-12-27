@@ -100,3 +100,17 @@ test("the status key doesn't release a running or paused session", async () => {
 	assert.ok(service.isConnected);
 	assert.ok(service.isPaused);
 });
+
+test("while the belt slows down, connecting doesn't restart it and the status key doesn't release", async () => {
+	await helper.run("treadmill.code = 4; treadmill.speed = 5");
+	const { instance, ev } = await appear(plugin.StartStopAction, fakeKey("k"));
+	await instance.onKeyDown(ev);
+	const display = await appear(plugin.StatusDisplayAction, fakeKey("s"));
+	await display.instance.onKeyDown(display.ev);
+	assert.ok(service.isConnected);
+	assert.deepEqual((await helper.run()).commands, []);
+	await helper.run("treadmill.code = 0; treadmill.speed = 0");
+	await until(() => service.isBeltStopped, "stopped");
+	await display.instance.onKeyDown(display.ev);
+	assert.equal(service.isConnected, false);
+});

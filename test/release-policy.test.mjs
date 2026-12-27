@@ -7,7 +7,7 @@ const dir = tempDir();
 let decide;
 before(async () => {
 	const { decideRelease } = await loadPlugin(dir);
-	decide = (input) => decideRelease({ statusCode: 0, paused: false, starting: false, workoutActive: false, idleMs: 0, ...input });
+	decide = (input) => decideRelease({ statusCode: 0, speed: 0, paused: false, starting: false, workoutActive: false, idleMs: 0, ...input });
 });
 after(() => fs.rmSync(dir, { recursive: true, force: true }));
 
@@ -18,6 +18,12 @@ test("stopped belt: released after 60 s", () => {
 		assert.equal(decide({ statusCode, idleMs: MIN - 1 }), "keep");
 		assert.equal(decide({ statusCode, idleMs: MIN }), "release");
 	}
+});
+
+test("a belt that is still slowing down is not stopped", () => {
+	// Readings from a real stop: STOPPED from the first moment, IDLE only at standstill
+	for (const speed of [12.9, 2.8, 0.4]) assert.equal(decide({ statusCode: 4, speed, idleMs: Infinity }), "keep");
+	assert.equal(decide({ statusCode: 4, speed: 0, idleMs: MIN }), "release");
 });
 
 test("never released while starting, running or in an unknown state", () => {
