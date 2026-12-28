@@ -92,4 +92,6 @@ export interface StatusDialSettings extends JsonObject {
 
 export type FitDeckGlobalSettings = JsonObject & {
 	plans?: WorkoutPlan[];
+	/** Show the Mac to a watch as a foot pod. */
+	footPod?: boolean;
 };

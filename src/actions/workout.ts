@@ -3,7 +3,8 @@ import { treadmillService } from "../services/treadmill-service";
 import { workoutManager } from "../services/workout-manager";
 import { connectForPress } from "../util/controls";
 import { renderWorkoutKey } from "../util/svg-renderer";
-import type { WorkoutKeySettings, WorkoutPlan, WorkoutProgress, FitDeckGlobalSettings } from "../types";
+import { updateGlobalSettings } from "../util/global-settings";
+import type { WorkoutKeySettings, WorkoutPlan, WorkoutProgress } from "../types";
 import type { JsonValue } from "@elgato/utils";
 
 function formatProgressLabel(w: WorkoutProgress): string {
@@ -130,17 +131,17 @@ export class WorkoutAction extends SingletonAction<WorkoutKeySettings> {
 				break;
 			case "savePlan":
 				plans = workoutManager.savePlan(msg.plan);
-				await streamDeck.settings.setGlobalSettings({ plans } as FitDeckGlobalSettings);
+				await updateGlobalSettings({ plans });
 				await sendPlansToPropertyInspector(plans);
 				break;
 			case "deletePlan":
 				plans = workoutManager.deletePlan(msg.planId);
-				await streamDeck.settings.setGlobalSettings({ plans } as FitDeckGlobalSettings);
+				await updateGlobalSettings({ plans });
 				await sendPlansToPropertyInspector(plans);
 				break;
 			case "resetPlans":
 				plans = workoutManager.resetPlans();
-				await streamDeck.settings.setGlobalSettings({ plans } as FitDeckGlobalSettings);
+				await updateGlobalSettings({ plans });
 				await sendPlansToPropertyInspector(plans);
 				break;
 		}

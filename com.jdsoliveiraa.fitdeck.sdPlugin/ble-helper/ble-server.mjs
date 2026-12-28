@@ -11,9 +11,12 @@ import path from "node:path";
 import { createRequire } from "node:module";
 import { spawn } from "node:child_process";
 import { BleLink } from "./ble-link.mjs";
+import { FootPod } from "./foot-pod.mjs";
 
 const PLUGIN_DIR = process.argv[2] || process.cwd();
 const SOCKET_PATH = process.env.FITDECK_BLE_SOCKET || "/tmp/fitdeck-ble.sock"; // overridden by the tests
+const FOOT_POD = process.env.FITDECK_FOOT_POD // overridden by the tests
+	|| path.join(PLUGIN_DIR, "ble-helper", "FitDeckBLE.app", "Contents", "MacOS", "FitDeckFootPod");
 const LOG_DIR = path.join(PLUGIN_DIR, "logs");
 const LOG_PATH = path.join(LOG_DIR, "ble-helper.log");
 const LOG_PREV_PATH = path.join(LOG_DIR, "ble-helper.prev.log");
@@ -117,6 +120,9 @@ function broadcast(event, data) {
 	}
 }
 
+// --- Watch ---
+const footPod = new FootPod({ command: FOOT_POD, log, onWatch: (connected) => broadcast("watch", { connected }) });
+
 // --- BLE Operations ---
 const link = new BleLink({
 	noble,
@@ -129,8 +135,10 @@ const link = new BleLink({
 			startPolling();
 			log("Connected — polling started");
 			broadcast("device-info", deviceInfo);
+			footPod.setLinked(true);
 		},
 		onUnlinked: () => {
+			footPod.setLinked(false);
 			stopPolling();
 			lastStatus = null; // a new client must not get an old "running"
 		},
@@ -169,6 +177,7 @@ function onData(data) {
 	const status = parseStatusPacket(data);
 	if (status) {
 		lastStatus = status;
+		footPod.onStatus(status);
 		broadcast("status", status);
 		return;
 	}
@@ -246,6 +255,9 @@ async function handleCommand(cmd) {
 			await bleWrite([SYS_CONTROL, CTRL_SET_TARGET, speedByte, cmd.incline || 0]);
 			return { ok: true };
 		}
+		case "footPod":
+			footPod.setEnabled(!!cmd.enabled);
+			return { ok: true };
 		case "quit":
 			await releaseAndExit("quit command");
 			return { ok: true };
@@ -281,6 +293,7 @@ const server = net.createServer((socket) => {
 
 	// Send current state on connect
 	socket.write(JSON.stringify({ event: "connection-change", data: { state: link.state } }) + "\n");
+	socket.write(JSON.stringify({ event: "watch", data: { connected: footPod.connected } }) + "\n");
 	if (lastStatus) {
 		socket.write(JSON.stringify({ event: "status", data: lastStatus }) + "\n");
 	}

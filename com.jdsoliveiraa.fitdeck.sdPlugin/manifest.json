@@ -81,6 +81,17 @@
             ]
         },
         {
+            "Name": "Foot Pod",
+            "UUID": "com.jdsoliveiraa.fitdeck.foot-pod",
+            "Icon": "imgs/actions/foot-pod/action",
+            "Tooltip": "Send the belt's speed to your watch as a foot pod, on or off",
+            "Controllers": ["Keypad"],
+            "DisableAutomaticStates": true,
+            "States": [
+                { "Image": "imgs/actions/foot-pod/action", "ShowTitle": false }
+            ]
+        },
+        {
             "Name": "Speed Dial",
             "UUID": "com.jdsoliveiraa.fitdeck.speed-dial",
             "Icon": "imgs/actions/speed-dial/action",

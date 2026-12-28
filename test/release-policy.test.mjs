@@ -7,7 +7,7 @@ const dir = tempDir();
 let decide;
 before(async () => {
 	const { decideRelease } = await loadPlugin(dir);
-	decide = (input) => decideRelease({ statusCode: 0, speed: 0, paused: false, starting: false, workoutActive: false, idleMs: 0, ...input });
+	decide = (input) => decideRelease({ statusCode: 0, speed: 0, paused: false, starting: false, workoutActive: false, footPod: false, idleMs: 0, ...input });
 });
 after(() => fs.rmSync(dir, { recursive: true, force: true }));
 
@@ -41,6 +41,11 @@ test("paused: kept for 10 minutes, also with a workout", () => {
 		assert.equal(decide({ paused: true, workoutActive, idleMs: 10 * MIN - 1 }), "keep");
 		assert.equal(decide({ paused: true, workoutActive, idleMs: 10 * MIN }), "release");
 	}
+});
+
+test("the foot pod keeps a stopped belt for 10 minutes", () => {
+	assert.equal(decide({ footPod: true, idleMs: 10 * MIN - 1 }), "keep");
+	assert.equal(decide({ footPod: true, idleMs: 10 * MIN }), "release");
 });
 
 test("an active workout keeps the treadmill", () => {

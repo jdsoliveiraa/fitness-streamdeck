@@ -15,7 +15,7 @@ const HELPER = path.join(ROOT, "com.jdsoliveiraa.fitdeck.sdPlugin/ble-helper/ble
 
 const SDK_STUB = `
 const logger = { info() {}, warn() {}, error() {} };
-export default { logger, ui: {}, settings: {} };
+export default { logger, ui: {}, settings: { async setGlobalSettings() {} } };
 export const action = () => (target) => target;
 export class SingletonAction { actions = []; }
 `;
@@ -28,6 +28,7 @@ export * from "./src/actions/speed-dial";
 export * from "./src/actions/speed-up";
 export * from "./src/actions/status-display";
 export * from "./src/actions/workout";
+export * from "./src/actions/foot-pod";
 export * from "./src/actions/workout-dial";
 `;
 
