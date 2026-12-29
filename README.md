@@ -48,7 +48,7 @@ With the Foot Pod key on, the Mac appears to a watch as a Bluetooth foot pod nam
 - You still start and save the activity on the watch.
 - The key can't be switched while the belt runs or is paused. FitDeck remembers the choice.
 - With the key on, the treadmill is released after 10 minutes with the belt stopped instead of 60 seconds.
-- No cadence is sent, as the treadmill doesn't measure it.
+- The treadmill doesn't measure cadence, so 0 is sent unless you choose a cadence profile in the key's settings: your steps per minute at a few speeds, such as `5:110, 6:120, 10:170`. The watch then records that estimate. It doesn't change your daily steps.
 - A watch app that connects to the treadmill itself, such as Garmill, can't be used at the same time.
 
 ## Requirements

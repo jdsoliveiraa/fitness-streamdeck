@@ -17,7 +17,7 @@ import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import streamDeck from "@elgato/streamdeck";
 import { decideRelease, isBeltStopped } from "../util/release-policy";
-import type { TreadmillStatus, TreadmillDeviceInfo, ConnectionState, PauseState } from "../types";
+import type { CadencePoint, TreadmillStatus, TreadmillDeviceInfo, ConnectionState, PauseState } from "../types";
 
 const SOCKET_PATH = process.env.FITDECK_BLE_SOCKET || "/tmp/fitdeck-ble.sock"; // overridden by the tests
 const SOCKET_RETRY_MS = 500;
@@ -96,6 +96,8 @@ export class TreadmillService extends EventEmitter {
 	private startRequestedAt = 0;
 	private policyTimer: ReturnType<typeof setInterval> | null = null;
 	footPodEnabled = false;
+	/** Steps per minute by speed, for the foot pod. Empty: none is sent. */
+	private cadence: CadencePoint[] = [];
 	/** A watch is connected to the foot pod. */
 	watchConnected = false;
 	/** Set by the workout manager. */
@@ -467,8 +469,13 @@ export class TreadmillService extends EventEmitter {
 		this.emit("foot-pod-change");
 	}
 
+	setCadence(points: CadencePoint[]): void {
+		this.cadence = points;
+		this.sendFootPod();
+	}
+
 	private sendFootPod(): void {
-		if (this.socket) this.send({ method: "footPod", enabled: this.footPodEnabled });
+		if (this.socket) this.send({ method: "footPod", enabled: this.footPodEnabled, cadence: this.cadence });
 	}
 
 	private onWatch(connected: boolean): void {

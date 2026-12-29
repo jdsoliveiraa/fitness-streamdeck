@@ -2,7 +2,8 @@
 // watch's own Treadmill activity uses the belt's speed. noble can only connect to devices,
 // not be one, hence Swift.
 //
-// JSON lines, on stdin   {"open": true}  {"open": false}  {"speed": 5.5}   (km/h)
+// JSON lines, on stdin   {"open": true}  {"open": false}  {"speed": 5.5, "cadence": 115}
+//                        (km/h, steps per minute)
 // and on stdout          {"event": "watch", "connected": true}  {"event": "log", "message": "..."}
 // Ends when stdin closes, so it never outlives the helper.
 import CoreBluetooth
@@ -35,6 +36,7 @@ final class FootPod: NSObject, CBPeripheralManagerDelegate {
 	private var isOpen = false
 	private var watches = Set<UUID>()
 	private var kmh = 0.0
+	private var cadence: UInt8 = 0
 	private var speedAt = Date.distantPast
 	private var manager: CBPeripheralManager!
 
@@ -46,8 +48,9 @@ final class FootPod: NSObject, CBPeripheralManagerDelegate {
 		}
 	}
 
-	func setSpeed(_ value: Double) {
+	func setSpeed(_ value: Double, cadence steps: Int) {
 		kmh = value
+		cadence = UInt8(clamping: steps)
 		speedAt = Date()
 	}
 
@@ -63,12 +66,13 @@ final class FootPod: NSObject, CBPeripheralManagerDelegate {
 		}
 	}
 
-	/// Flags, speed in 1/256 m/s (UInt16 LE), cadence. The cadence is 0: the treadmill doesn't
-	/// measure it. Without fresh data the speed is 0 too.
+	/// Flags, speed in 1/256 m/s (UInt16 LE), steps per minute. Without fresh data
+	/// both are 0.
 	private func packet() -> Data {
-		let speed = Date().timeIntervalSince(speedAt) < 3 ? kmh : 0
+		let isFresh = Date().timeIntervalSince(speedAt) < 3
+		let speed = isFresh ? kmh : 0
 		let raw = UInt16(min(max(speed / 3.6 * 256, 0), 65535).rounded())
-		return Data([speed >= 7 ? 0b100 : 0, UInt8(raw & 0xff), UInt8(raw >> 8), 0]) // bit 2: running, not walking
+		return Data([speed >= 7 ? 0b100 : 0, UInt8(raw & 0xff), UInt8(raw >> 8), isFresh ? cadence : 0]) // bit 2: running, not walking
 	}
 
 	private func forgetWatches() {
@@ -112,7 +116,7 @@ Thread.detachNewThread {
 		guard let order = try? JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any] else { continue }
 		DispatchQueue.main.async {
 			if let open = order["open"] as? Bool { pod.setOpen(open) }
-			if let speed = order["speed"] as? Double { pod.setSpeed(speed) }
+			if let speed = order["speed"] as? Double { pod.setSpeed(speed, cadence: order["cadence"] as? Int ?? 0) }
 		}
 	}
 	exit(0)

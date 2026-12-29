@@ -1,6 +1,8 @@
-import { action, SingletonAction, type KeyDownEvent, type WillAppearEvent, type WillDisappearEvent } from "@elgato/streamdeck";
+import streamDeck, { action, SingletonAction, type KeyDownEvent, type SendToPluginEvent, type WillAppearEvent, type WillDisappearEvent } from "@elgato/streamdeck";
+import type { JsonObject, JsonValue } from "@elgato/utils";
 import { treadmillService } from "../services/treadmill-service";
-import { updateGlobalSettings } from "../util/global-settings";
+import { formatCadence, parseCadence } from "../util/cadence";
+import { cadenceSettings, updateGlobalSettings } from "../util/global-settings";
 import { renderFootPodKey } from "../util/svg-renderer";
 
 const EVENTS = ["foot-pod-change", "connection-change"];
@@ -43,5 +45,45 @@ export class FootPodAction extends SingletonAction {
 		const footPod = !treadmillService.footPodEnabled;
 		treadmillService.setFootPod(footPod);
 		await updateGlobalSettings({ footPod });
+	}
+
+	override async onSendToPlugin(ev: SendToPluginEvent<JsonValue, JsonObject>): Promise<void> {
+		const msg = ev.payload as { action?: string; id?: string; name?: string; text?: string };
+		const { profiles } = cadenceSettings();
+		const others = profiles.filter((p) => p.id !== msg.id);
+		let error: string | undefined;
+		switch (msg.action) {
+			case "getCadence":
+				break;
+			case "selectCadence":
+				await updateGlobalSettings({ cadenceProfileId: msg.id ?? "" });
+				break;
+			case "saveCadence":
+				try {
+					const points = parseCadence(msg.text ?? "");
+					const old = profiles.find((p) => p.id === msg.id);
+					const saved = { id: old?.id ?? `cadence-${Date.now()}`, name: msg.name?.trim() || "My cadence", points };
+					await updateGlobalSettings({
+						cadenceProfiles: old ? profiles.map((p) => p === old ? saved : p) : [...profiles, saved],
+						cadenceProfileId: saved.id,
+					});
+				} catch (err) {
+					error = (err as Error).message;
+				}
+				break;
+			case "deleteCadence":
+				await updateGlobalSettings({ cadenceProfiles: others, cadenceProfileId: "" });
+				break;
+			default:
+				return;
+		}
+		const now = cadenceSettings();
+		if (!error && msg.action !== "getCadence") treadmillService.setCadence(now.selected?.points ?? []);
+		await streamDeck.ui.sendToPropertyInspector({
+			event: "cadence",
+			profiles: now.profiles.map(({ id, name, points }) => ({ id, name, text: formatCadence(points) })),
+			selected: now.selected?.id ?? "",
+			...(error ? { error } : {}),
+		});
 	}
 }

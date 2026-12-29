@@ -256,6 +256,7 @@ async function handleCommand(cmd) {
 			return { ok: true };
 		}
 		case "footPod":
+			footPod.setCadence(cmd.cadence ?? []);
 			footPod.setEnabled(!!cmd.enabled);
 			return { ok: true };
 		case "quit":
