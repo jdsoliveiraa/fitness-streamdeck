@@ -87,3 +87,17 @@ export function renderHoldKey(pct: number): string {
 		</svg>
 	`)}`;
 }
+
+export function renderFootPodKey(enabled: boolean, treadmillConnected: boolean, watchConnected: boolean): string {
+	const color = watchConnected ? "#00cc66" : enabled ? "#ff9900" : "#666";
+	const detail = !enabled ? "" : watchConnected ? "WATCH CONNECTED" : treadmillConnected ? "WAITING FOR WATCH" : "READY";
+	return `data:image/svg+xml,${encodeURIComponent(`
+		<svg xmlns="http://www.w3.org/2000/svg" width="144" height="144">
+			<rect width="144" height="144" fill="#1a1a2e" rx="12"/>
+			<path d="M60 28 L63 12 H81 L84 28 M60 64 L63 80 H81 L84 64" fill="none" stroke="${color}" stroke-width="5" stroke-linejoin="round"/>
+			<circle cx="72" cy="46" r="21" fill="none" stroke="${color}" stroke-width="5"/>
+			<text x="72" y="105" text-anchor="middle" fill="#fff" font-family="Arial" font-size="16" font-weight="bold">POD ${enabled ? "ON" : "OFF"}</text>
+			<text x="72" y="128" text-anchor="middle" fill="${color}" font-family="Arial" font-size="11" font-weight="bold">${detail}</text>
+		</svg>
+	`)}`;
+}

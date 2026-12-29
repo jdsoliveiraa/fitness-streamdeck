@@ -40,11 +40,23 @@ The treadmill accepts one Bluetooth connection at a time, so FitDeck only holds 
 - If the connection drops while running or paused, FitDeck retries for 60 seconds and keeps the session totals. If that fails, the session ends.
 - When Stream Deck quits, the helper releases the treadmill and exits within about 10 seconds.
 
+**Watch (foot pod)**
+
+With the Foot Pod key on, the Mac appears to a watch as a Bluetooth foot pod named `FitDeck Pod` while the treadmill is connected. The watch's own Treadmill activity then uses the belt's speed and distance, and its Auto Pause follows FitDeck's pause and resume.
+
+- Setup, once: turn the key on, connect the treadmill, then add a foot pod in the watch's sensor settings, use it for speed and distance, and turn on Auto Pause for the Treadmill activity.
+- You still start and save the activity on the watch.
+- The key can't be switched while the belt runs or is paused. FitDeck remembers the choice.
+- With the key on, the treadmill is released after 10 minutes with the belt stopped instead of 60 seconds.
+- No cadence is sent, as the treadmill doesn't measure it.
+- A watch app that connects to the treadmill itself, such as Garmill, can't be used at the same time.
+
 ## Requirements
 
 - macOS 10.15+
 - Stream Deck 6.9+ with [Stream Deck SDK](https://developer.elgato.com/documentation/stream-deck/)
 - Node.js 20
+- Xcode Command Line Tools (`xcode-select --install`), only for the foot pod
 - A BLE treadmill using the FitShow protocol (service UUID `fff0`)
   - Tested with FITFIU MC-200
 
@@ -80,7 +92,7 @@ Treadmill (BLE, FitShow protocol)
 
 The BLE helper runs as a separate macOS `.app` bundle because Stream Deck plugins don't get Bluetooth permission through TCC. The helper is generated at build time by a Rollup plugin and communicates with the main plugin over a Unix socket using newline-delimited JSON.
 
-The plugin decides when to connect and release (`treadmill-service.ts`, `release-policy.ts`). The helper only follows its `connect` and `release` commands and never reconnects by itself.
+The plugin decides when to connect and release (`treadmill-service.ts`, `release-policy.ts`). The helper only follows its `connect` and `release` commands and never reconnects by itself. For the foot pod it runs a small Swift program (`foot-pod.mjs`, `foot-pod.swift`), because noble can only connect to devices, not be one.
 
 ## Development
 

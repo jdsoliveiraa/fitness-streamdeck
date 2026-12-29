@@ -95,6 +95,9 @@ export class TreadmillService extends EventEmitter {
 	private lastUsedAt = 0;
 	private startRequestedAt = 0;
 	private policyTimer: ReturnType<typeof setInterval> | null = null;
+	footPodEnabled = false;
+	/** A watch is connected to the foot pod. */
+	watchConnected = false;
 	/** Set by the workout manager. */
 	isWorkoutActive: () => boolean = () => false;
 
@@ -213,6 +216,7 @@ export class TreadmillService extends EventEmitter {
 				this.socket = socket;
 				this.buffer = "";
 				this.setupSocket(socket);
+				this.sendFootPod();
 				resolve();
 			});
 
@@ -242,6 +246,7 @@ export class TreadmillService extends EventEmitter {
 		socket.on("close", () => {
 			if (this.socket !== socket) return;
 			this.socket = null;
+			this.onWatch(false);
 			this.onHelperState("disconnected");
 			// Get a helper back after a delay. It stays idle unless an attempt is waiting.
 			setTimeout(() => this.ensureHelper(), SOCKET_RETRY_MS);
@@ -273,6 +278,9 @@ export class TreadmillService extends EventEmitter {
 					if (msg.data) {
 						this.deviceInfo = { ...this.deviceInfo, ...msg.data };
 					}
+					break;
+				case "watch":
+					this.onWatch(msg.data.connected);
 					break;
 				case "info":
 					this.emit("info", msg.data);
@@ -423,6 +431,7 @@ export class TreadmillService extends EventEmitter {
 			paused: this.paused,
 			starting: this.isStarting,
 			workoutActive: this.isWorkoutActive(),
+			footPod: this.footPodEnabled,
 			idleMs,
 		});
 	}
@@ -446,6 +455,28 @@ export class TreadmillService extends EventEmitter {
 		this.segment = { ...ZERO_COUNTERS };
 		this.rawStatus = null;
 		this.lastStatus = null;
+	}
+
+	// --- Foot pod ---
+
+	/** Show the Mac to a watch as a foot pod while the treadmill is connected. */
+	setFootPod(enabled: boolean): void {
+		if (enabled === this.footPodEnabled) return;
+		this.footPodEnabled = enabled;
+		this.sendFootPod();
+		this.emit("foot-pod-change");
+	}
+
+	private sendFootPod(): void {
+		if (this.socket) this.send({ method: "footPod", enabled: this.footPodEnabled });
+	}
+
+	private onWatch(connected: boolean): void {
+		if (connected === this.watchConnected) return;
+		this.watchConnected = connected;
+		// The idle time counts from here, but a pause keeps its age
+		if (!this.paused) this.touch();
+		this.emit("foot-pod-change");
 	}
 
 	// --- Session (emulated pause) ---
