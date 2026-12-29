@@ -50,7 +50,7 @@ final class FootPod: NSObject, CBPeripheralManagerDelegate {
 
 	func setSpeed(_ value: Double, cadence steps: Int) {
 		kmh = value
-		cadence = UInt8(clamping: steps)
+		cadence = UInt8(clamping: (steps + 1) / 2)
 		speedAt = Date()
 	}
 
@@ -66,8 +66,8 @@ final class FootPod: NSObject, CBPeripheralManagerDelegate {
 		}
 	}
 
-	/// Flags, speed in 1/256 m/s (UInt16 LE), steps per minute. Without fresh data
-	/// both are 0.
+	/// Flags, speed in 1/256 m/s (UInt16 LE), strides (two steps) per minute: a Garmin
+	/// shows twice this number. Without fresh data both are 0.
 	private func packet() -> Data {
 		let isFresh = Date().timeIntervalSince(speedAt) < 3
 		let speed = isFresh ? kmh : 0
