@@ -15,7 +15,7 @@ const HELPER = path.join(ROOT, "com.jdsoliveiraa.fitdeck.sdPlugin/ble-helper/ble
 
 const SDK_STUB = `
 const logger = { info() {}, warn() {}, error() {} };
-export default { logger, ui: {}, settings: { async setGlobalSettings() {} } };
+export default { logger, ui: { async sendToPropertyInspector(m) { globalThis.lastUiMessage = m; } }, settings: { async setGlobalSettings() {} } };
 export const action = () => (target) => target;
 export class SingletonAction { actions = []; }
 `;

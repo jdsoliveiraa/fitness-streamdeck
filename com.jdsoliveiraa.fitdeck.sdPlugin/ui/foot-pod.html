@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+	<title>Foot Pod Settings</title>
+	<meta charset="utf-8" />
+	<style>
+		body { margin: 0; font-family: -apple-system, "Segoe UI", sans-serif; color: #d5d5d5; font-size: 12px; }
+		.row { display: flex; align-items: flex-start; padding: 4px 12px; gap: 8px; }
+		.row label { color: #9b9b9b; min-width: 70px; text-align: right; padding-top: 5px; }
+		input, select, textarea {
+			flex: 1; min-width: 0; background: #1a1a1c; border: 1px solid #3a3a3c; border-radius: 4px;
+			color: #d5d5d5; padding: 4px 8px; font: inherit;
+		}
+		.note { color: #9b9b9b; font-size: 11px; padding: 2px 12px 4px 90px; }
+		#message { color: #ff6b6b; }
+		.buttons { display: flex; gap: 6px; padding: 8px 12px 8px 90px; }
+		button { background: #2a2a2c; border: 1px solid #3a3a3c; border-radius: 4px; color: #d5d5d5; padding: 4px 10px; font-size: 11px; }
+		#save { background: #0a84ff; border-color: #0a84ff; }
+		#delete { color: #ff6b6b; }
+	</style>
+</head>
+<body>
+	<div class="row"><label for="profile">Cadence</label><select id="profile"></select></div>
+	<div id="editor">
+		<div class="row"><label for="name">Name</label><input type="text" id="name" maxlength="40" /></div>
+		<div class="row"><label for="points">Steps/min</label><textarea id="points" rows="4" placeholder="5:110, 6:120, 10:170"></textarea></div>
+		<div class="note">km/h:steps per minute. Speeds in between are worked out.</div>
+	</div>
+	<div class="note" id="message" role="alert"></div>
+	<div class="buttons">
+		<button id="save">Save</button>
+		<button id="new">+ New</button>
+		<button id="delete">Delete</button>
+	</div>
+	<div class="note">The treadmill doesn't measure cadence, so a profile sends the watch an estimate. Off sends 0.</div>
+<script>
+(() => {
+	const $ = (id) => document.getElementById(id);
+	let profiles = [];
+	let send = () => {};
+
+	window.connectElgatoStreamDeckSocket = (port, uuid, event, _info, actionInfo) => {
+		const { action } = JSON.parse(actionInfo);
+		const ws = new WebSocket(`ws://localhost:${port}`);
+		send = (payload) => ws.send(JSON.stringify({ event: "sendToPlugin", action, context: uuid, payload }));
+		ws.onopen = () => {
+			ws.send(JSON.stringify({ event, uuid }));
+			send({ action: "getCadence" });
+		};
+		ws.onmessage = ({ data }) => {
+			const { event, payload } = JSON.parse(data);
+			if (event !== "sendToPropertyInspector" || payload.event !== "cadence") return;
+			$("message").textContent = payload.error ?? "";
+			if (payload.error) return; // keep what was typed
+			profiles = payload.profiles;
+			$("profile").replaceChildren(new Option("Off", ""), ...profiles.map((p) => new Option(p.name, p.id)));
+			edit(payload.selected);
+		};
+	};
+
+	function edit(id) {
+		const profile = profiles.find((p) => p.id === id);
+		$("profile").value = profile ? id : "";
+		$("name").value = profile?.name ?? "";
+		$("points").value = profile?.text ?? "";
+		$("editor").hidden = $("save").hidden = $("delete").hidden = !profile;
+	}
+
+	$("profile").addEventListener("change", () => send({ action: "selectCadence", id: $("profile").value }));
+	$("new").addEventListener("click", () => {
+		$("message").textContent = "";
+		$("profile").add(new Option("New profile", "new"));
+		$("profile").value = "new";
+		$("name").value = $("points").value = "";
+		$("editor").hidden = $("save").hidden = false;
+		$("delete").hidden = true;
+		$("name").focus();
+	});
+	$("save").addEventListener("click", () =>
+		send({ action: "saveCadence", id: $("profile").value, name: $("name").value, text: $("points").value }));
+	$("delete").addEventListener("click", () => send({ action: "deleteCadence", id: $("profile").value }));
+	edit("");
+})();
+</script>
+</body>
+</html>

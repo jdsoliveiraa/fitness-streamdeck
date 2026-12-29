@@ -94,4 +94,17 @@ export type FitDeckGlobalSettings = JsonObject & {
 	plans?: WorkoutPlan[];
 	/** Show the Mac to a watch as a foot pod. */
 	footPod?: boolean;
+	cadenceProfiles?: CadenceProfile[];
+	/** The profile the foot pod uses. Without one it sends no cadence. */
+	cadenceProfileId?: string;
+};
+
+/** km/h, steps per minute */
+export type CadencePoint = [number, number];
+
+export type CadenceProfile = {
+	id: string;
+	name: string;
+	/** By ascending speed. */
+	points: CadencePoint[];
 };

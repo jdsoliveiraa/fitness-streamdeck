@@ -17,13 +17,14 @@ import { WorkoutDialAction } from "./actions/workout-dial";
 import { StatusDialAction } from "./actions/status-dial";
 import { FootPodAction } from "./actions/foot-pod";
 import { treadmillService } from "./services/treadmill-service";
-import { rememberGlobalSettings } from "./util/global-settings";
+import { cadenceSettings, rememberGlobalSettings } from "./util/global-settings";
 import { workoutManager } from "./services/workout-manager";
 import type { FitDeckGlobalSettings } from "./types";
 
 streamDeck.settings.onDidReceiveGlobalSettings<FitDeckGlobalSettings>((ev) => {
 	rememberGlobalSettings(ev.settings);
 	workoutManager.loadPlans(ev.settings);
+	treadmillService.setCadence(cadenceSettings().selected?.points ?? []);
 	treadmillService.setFootPod(ev.settings.footPod ?? false);
 });
 

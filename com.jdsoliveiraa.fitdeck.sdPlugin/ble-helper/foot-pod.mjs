@@ -5,23 +5,40 @@ import { spawn } from "node:child_process";
 const RESTART_MS = 5000;
 const RUNNING = 3;
 
+/**
+ * Steps per minute at a speed, from [km/h, steps] points by ascending speed. Follows the line
+ * between points and below the first; stays at the last above it.
+ */
+export function cadenceAt(points, speed) {
+	if (!points.length || !(speed > 0)) return 0;
+	if (points.length === 1) return points[0][1];
+	if (speed >= points.at(-1)[0]) return points.at(-1)[1];
+	const i = Math.max(1, points.findIndex(([s]) => s >= speed));
+	const [[s0, c0], [s1, c1]] = [points[i - 1], points[i]];
+	return Math.min(255, Math.max(0, Math.round(c0 + (c1 - c0) * (speed - s0) / (s1 - s0))));
+}
+
 export class FootPod {
 	constructor({ command, log = () => {}, onWatch = () => {} }) {
 		Object.assign(this, { command, log, onWatch });
 		this.enabled = false; // the user's choice
 		this.linked = false; // the treadmill is connected
 		this.connected = false; // a watch is
+		this.cadence = []; // see cadenceAt
 		this.child = null;
 	}
 
 	get isOpen() { return this.enabled && this.linked; }
 
 	setEnabled(enabled) { this.enabled = enabled; this.#update(); }
+	setCadence(points) { this.cadence = points; }
 	setLinked(linked) { this.linked = linked; this.#update(); }
 
 	/** 0 as soon as the belt is told to stop, so the watch pauses without waiting for it to slow down. */
 	onStatus(status) {
-		if (this.isOpen) this.#tell({ speed: status.statusCode === RUNNING ? status.speed : 0 });
+		if (!this.isOpen) return;
+		const speed = status.statusCode === RUNNING ? status.speed : 0;
+		this.#tell({ speed, cadence: cadenceAt(this.cadence, speed) });
 	}
 
 	#update() {

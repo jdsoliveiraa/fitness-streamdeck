@@ -85,6 +85,7 @@
             "UUID": "com.jdsoliveiraa.fitdeck.foot-pod",
             "Icon": "imgs/actions/foot-pod/action",
             "Tooltip": "Send the belt's speed to your watch as a foot pod, on or off",
+            "PropertyInspectorPath": "ui/foot-pod.html",
             "Controllers": ["Keypad"],
             "DisableAutomaticStates": true,
             "States": [
